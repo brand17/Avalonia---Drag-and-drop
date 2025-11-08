@@ -72,55 +72,50 @@ type MainWindow() as this =
 
         let OnDraggableItemPointerMoved (e: PointerEventArgs) =
             if isDragging then
-                let currentPosition = e.GetPosition draggableItem
-
-                // Only start drag operation if moved enough distance
-                if Point.Distance(currentPosition, dragStartPoint) > 5.0 then
+                // Create a floating visual (a copy) and show it in the drag layer
+                if dragVisual.IsNone then
                     // Prepare data for drop
                     let data = DataObject()
                     data.Set("CustomDraggedItem", "DraggableBorderItem")
+                    // compute offset from pointer to element origin
+                    dragOffset <- dragStartPoint
 
-                    // Create a floating visual (a copy) and show it in the drag layer
-                    if dragVisual.IsNone then
-                        // compute offset from pointer to element origin
-                        dragOffset <- dragStartPoint
+                    let visual =
+                        Border(
+                            Background = draggableItem.Background,
+                            BorderBrush = draggableItem.BorderBrush,
+                            BorderThickness = draggableItem.BorderThickness,
+                            CornerRadius = draggableItem.CornerRadius,
+                            Width = draggableItem.Width,
+                            Height = draggableItem.Height,
+                            Opacity = 0.85,
+                            IsHitTestVisible = false,
+                            Child =
+                                TextBlock(
+                                    Text =
+                                        (match draggableItem.Child with
+                                         | :? TextBlock as tb -> tb.Text
+                                         | _ -> ""),
+                                    Foreground = Brushes.White,
+                                    HorizontalAlignment = HorizontalAlignment.Center,
+                                    VerticalAlignment = VerticalAlignment.Center,
+                                    FontSize = 12.0
+                                )
+                        )
 
-                        let visual =
-                            Border(
-                                Background = draggableItem.Background,
-                                BorderBrush = draggableItem.BorderBrush,
-                                BorderThickness = draggableItem.BorderThickness,
-                                CornerRadius = draggableItem.CornerRadius,
-                                Width = draggableItem.Width,
-                                Height = draggableItem.Height,
-                                Opacity = 0.85,
-                                IsHitTestVisible = false,
-                                Child =
-                                    TextBlock(
-                                        Text =
-                                            (match draggableItem.Child with
-                                             | :? TextBlock as tb -> tb.Text
-                                             | _ -> ""),
-                                        Foreground = Brushes.White,
-                                        HorizontalAlignment = HorizontalAlignment.Center,
-                                        VerticalAlignment = VerticalAlignment.Center,
-                                        FontSize = 12.0
-                                    )
-                            )
+                    dragVisual <- Some visual
+                    dragLayer.Children.Add visual
 
-                        dragVisual <- Some visual
-                        dragLayer.Children.Add visual
+                    // Position initial
+                    let p = e.GetPosition dragLayer
+                    Canvas.SetLeft(visual, p.X - dragOffset.X)
+                    Canvas.SetTop(visual, p.Y - dragOffset.Y)
 
-                        // Position initial
-                        let p = e.GetPosition dragLayer
-                        Canvas.SetLeft(visual, p.X - dragOffset.X)
-                        Canvas.SetTop(visual, p.Y - dragOffset.Y)
+                    // Initiate native drag and drop while our floating visual remains visible
+                    let result =
+                        DragDrop.DoDragDrop(e, data, DragDropEffects.Copy ||| DragDropEffects.Move)
 
-                        // Initiate native drag and drop while our floating visual remains visible
-                        let result =
-                            DragDrop.DoDragDrop(e, data, DragDropEffects.Copy ||| DragDropEffects.Move)
-
-                        ()
+                    ()
 
             e.Handled <- true
 
@@ -142,6 +137,23 @@ type MainWindow() as this =
                 Canvas.SetLeft(v, p.X - dragOffset.X)
                 Canvas.SetTop(v, p.Y - dragOffset.Y)
             | _ -> ())
+
+        Input.DragDrop.SetAllowDrop(this, true)
+
+        this.AddHandler(
+            DragDrop.DropEvent,
+            fun sender e ->
+                // Clean up floating visual after drop completes
+                match dragVisual with
+                | Some v ->
+                    dragLayer.Children.Remove v |> ignore
+                    dragVisual <- None
+                | None -> ()
+
+                isDragging <- false
+                draggableItem.Cursor <- new Cursor(StandardCursorType.Arrow)
+                e.Handled <- true
+        )
 
         // Drag enter event - change appearance when dragging over
         dropArea.AddHandler(
