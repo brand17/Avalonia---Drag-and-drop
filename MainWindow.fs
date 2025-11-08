@@ -51,39 +51,39 @@ type MainWindow() as this =
     let statusText =
         TextBlock(Margin = Thickness 10.0, FontSize = 14.0, Text = "Drag the blue box to the gray area!")
 
-    let itemCounter = ref 0
+    let mutable itemCounter = 0
 
-    let isDragging = ref false
-    let dragStartPoint = ref (Point(0.0, 0.0))
+    let mutable isDragging = false
+    let mutable dragStartPoint = Point(0.0, 0.0)
     // Layer and visual used to show a floating copy while dragging
     let dragLayer = Canvas(IsHitTestVisible = false)
-    let dragVisual = ref (None: Border option)
-    let dragOffset = ref (Point(0.0, 0.0))
+    let mutable dragVisual = None: Border option
+    let mutable dragOffset = Point(0.0, 0.0)
 
     let SetupDragDrop () =
         // Enable drop on the drop area
         Input.DragDrop.SetAllowDrop(dropArea, true)
 
         let OnDraggableItemPointerPressed (e: PointerPressedEventArgs) =
-            isDragging.Value <- true
-            dragStartPoint.Value <- e.GetPosition draggableItem
+            isDragging <- true
+            dragStartPoint <- e.GetPosition draggableItem
             // draggableItem.Cursor <- new Cursor(StandardCursorType.SizeAll)
             e.Handled <- true
 
         let OnDraggableItemPointerMoved (e: PointerEventArgs) =
-            if isDragging.Value then
+            if isDragging then
                 let currentPosition = e.GetPosition draggableItem
 
                 // Only start drag operation if moved enough distance
-                if Point.Distance(currentPosition, dragStartPoint.Value) > 5.0 then
+                if Point.Distance(currentPosition, dragStartPoint) > 5.0 then
                     // Prepare data for drop
                     let data = DataObject()
                     data.Set("CustomDraggedItem", "DraggableBorderItem")
 
                     // Create a floating visual (a copy) and show it in the drag layer
-                    if dragVisual.Value.IsNone then
+                    if dragVisual.IsNone then
                         // compute offset from pointer to element origin
-                        dragOffset.Value <- dragStartPoint.Value
+                        dragOffset <- dragStartPoint
 
                         let visual =
                             Border(
@@ -108,15 +108,13 @@ type MainWindow() as this =
                                     )
                             )
 
-                        dragVisual.Value <- Some visual
+                        dragVisual <- Some visual
                         dragLayer.Children.Add visual
 
                         // Position initial
                         let p = e.GetPosition dragLayer
-                        Canvas.SetLeft(visual, p.X - dragOffset.Value.X)
-                        Canvas.SetTop(visual, p.Y - dragOffset.Value.Y)
-
-                        // Ensure window-level pointer moves update the visual (handler added below)
+                        Canvas.SetLeft(visual, p.X - dragOffset.X)
+                        Canvas.SetTop(visual, p.Y - dragOffset.Y)
 
                         // Initiate native drag and drop while our floating visual remains visible
                         let result =
@@ -127,7 +125,7 @@ type MainWindow() as this =
             e.Handled <- true
 
         let OnDraggableItemPointerReleased (e: PointerReleasedEventArgs) =
-            isDragging.Value <- false
+            isDragging <- false
             // draggableItem.Cursor <- new Cursor(StandardCursorType.Arrow)
             e.Handled <- true
 
@@ -138,11 +136,11 @@ type MainWindow() as this =
 
         // While dragging, update the floating visual's position from the window pointer moved events
         this.PointerMoved.Add(fun (e: PointerEventArgs) ->
-            match dragVisual.Value with
-            | Some v when isDragging.Value ->
+            match dragVisual with
+            | Some v when isDragging ->
                 let p = e.GetPosition dragLayer
-                Canvas.SetLeft(v, p.X - dragOffset.Value.X)
-                Canvas.SetTop(v, p.Y - dragOffset.Value.Y)
+                Canvas.SetLeft(v, p.X - dragOffset.X)
+                Canvas.SetTop(v, p.Y - dragOffset.Y)
             | _ -> ())
 
         // Drag enter event - change appearance when dragging over
@@ -171,8 +169,8 @@ type MainWindow() as this =
                 dropArea.Background <- Brushes.LightGray
 
                 if e.Data.Contains "CustomDraggedItem" then
-                    itemCounter.Value <- itemCounter.Value + 1
-                    let itemNumber = itemCounter.Value
+                    itemCounter <- itemCounter + 1
+                    let itemNumber = itemCounter
 
                     // Create a visual representation of the dropped item
                     let droppedItem =
@@ -215,13 +213,13 @@ type MainWindow() as this =
                     statusText.Text <- "No valid item to drop"
 
                 // Clean up floating visual after drop completes
-                match dragVisual.Value with
+                match dragVisual with
                 | Some v ->
                     dragLayer.Children.Remove v |> ignore
-                    dragVisual.Value <- None
+                    dragVisual <- None
                 | None -> ()
 
-                isDragging.Value <- false
+                isDragging <- false
                 draggableItem.Cursor <- new Cursor(StandardCursorType.Arrow)
                 e.Handled <- true
         )
